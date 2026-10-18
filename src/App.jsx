@@ -2791,20 +2791,24 @@ function PortfolioGlobalPage() {
   // inventé sans base de comparaison commune serait trompeur.
   const PE_IDS = ['forgesafe_digital', 'abayili_consulting', 'ai_for_afrika', 'gourmandises_africaines'];
   const peEntities = entityStats.filter(e => PE_IDS.includes(e.id));
-  // gainsCR (pas cash) : pour ForgeSafe, cash inclut ses mouvements d'Apport Capital
-  // (JV à 50%) - gainsCR isole le vrai résultat opérationnel, cohérent avec le Capital
-  // Risque ci-dessus et nécessaire pour ne pas compter du capital comme de la performance.
-  const totalResultatPE = peEntities.reduce((s, e) => s + (e.gainsCR || 0), 0);
-  const totalCapitalPE = peEntities.reduce((s, e) => s + (e.capitalNet || 0), 0);
+  // cash (pas gainsCR) - correctif 2026-10-18 : pour le Capital Risque, "Apport Capital"
+  // finance une POSITION suivie à part (crypto, fonds), donc l'exclure du gain a du sens.
+  // Pour ForgeSafe, "Apport Capital" a financé le démarrage de l'activité elle-même (du
+  // cash opérationnel, pas une position séparée) - l'exclure gardait ses vraies charges
+  // tout en retirant le capital qui les couvrait, ce qui affichait à tort un résultat
+  // négatif alors que sa trésorerie réelle est positive. cash = résultat net complet,
+  // cohérent avec ce que chaque société affiche déjà sur sa propre page.
+  const totalResultatPE = peEntities.reduce((s, e) => s + e.cash, 0);
 
-  // Rendement Global Consolidé (2026-10-18) : Capital Risque ET Private Equity sont
-  // tous les deux des actifs détenus par Abayili Investissement - un seul rendement %
-  // qui poole gains et capital des DEUX groupes, pas juste du Capital Risque. Le capital
-  // de ForgeSafe (seule PE avec un Apport Capital tracé) s'ajoute à celui du Capital
-  // Risque au dénominateur ; Consulting/AI for Afrika/Gourmandises n'ont pas de capital
-  // tracé (dénominateur inchangé pour elles) mais leur résultat compte bien au numérateur,
-  // donc leur performance pèse dans le rendement global sans fausser la base de calcul.
-  const totalCapitalConsolide = totalCapitalCR + totalCapitalPE;
+  // Rendement Global Consolidé (2026-10-18) : Capital Risque ET Private Equity sont tous
+  // les deux des actifs détenus par Abayili Investissement - un seul rendement % qui
+  // intègre les DEUX. Le dénominateur reste le capital Capital Risque uniquement (seule
+  // base de capital "encore en jeu" suivie dans l'app, via une position dont la valeur
+  // évolue) - le capital de ForgeSafe a déjà été consommé en charges opérationnelles
+  // réelles (pas une position qu'on pourrait revaloriser), donc pas de dénominateur
+  // comparable pour lui. Le résultat complet des 4 sociétés PE s'ajoute au numérateur :
+  // leur performance pèse bien dans le rendement global, sans fausser la base de calcul.
+  const totalCapitalConsolide = totalCapitalCR;
   const totalGainsConsolide = totalGainsCR + totalResultatPE;
   const rendementGlobalConsolidePct = totalCapitalConsolide > 0 ? (totalGainsConsolide / totalCapitalConsolide) * 100 : 0;
 
@@ -2910,7 +2914,7 @@ function PortfolioGlobalPage() {
               ({totalGainsConsolide >= 0 ? '+' : ''}{totalGainsConsolide.toLocaleString('fr-FR')} FCFA)
             </span>
           </div>
-          <p className="text-[10px] text-neutral-600 mt-1">Sur {totalCapitalConsolide.toLocaleString('fr-FR')} FCFA de capital tracé (Capital Risque + ForgeSafe) — Consulting/AI for Afrika/Gourmandises n'ont pas de capital apporté tracé, mais leur résultat compte dans le gain ci-dessus</p>
+          <p className="text-[10px] text-neutral-600 mt-1">Sur {totalCapitalConsolide.toLocaleString('fr-FR')} FCFA de capital Capital Risque (seule position suivie dont la valeur évolue) — le résultat complet des 4 sociétés Private Equity s'ajoute au gain ci-dessus, sans base de capital comparable à leur compter</p>
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 px-6 pb-6">
           <div>
