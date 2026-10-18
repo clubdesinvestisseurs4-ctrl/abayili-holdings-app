@@ -2774,6 +2774,18 @@ function PortfolioGlobalPage() {
   const rendementGlobalCRPct = totalCapitalCR > 0 ? (totalGainsCR / totalCapitalCR) * 100 : 0;
   const creationValeurTotale = totalGainsCR + totalCash;
 
+  // Private Equity (2026-10-18) : sociétés détenues comme actifs par Abayili
+  // Investissement (ForgeSafe and Digital Solutions, Abayili Consulting, AI for
+  // Afrika, Gourmandises Africaines) - vue séparée du Capital Risque, demandée pour
+  // pouvoir comparer "ce que rapportent les fonds/trading" vs "ce que rapportent
+  // les participations/sociétés détenues". Reste en FCFA (pas en %) : à part
+  // ForgeSafe (JV à 50%, capital suivi via Apport Capital), ces sociétés n'ont pas
+  // de capital apporté tracé - leur résultat net cumulé EST leur performance, un %
+  // inventé sans base de comparaison commune serait trompeur.
+  const PE_IDS = ['forgesafe_digital', 'abayili_consulting', 'ai_for_afrika', 'gourmandises_africaines'];
+  const peEntities = entityStats.filter(e => PE_IDS.includes(e.id));
+  const totalResultatPE = peEntities.reduce((s, e) => s + e.cash, 0);
+
   // Courbe d'évolution globale : cumul mensuel poolé de TOUTES les
   // entités (gain réel du Capital Risque + résultat net des sociétés
   // opérationnelles). Ne peut pas intégrer le relevé manuel du FCP (un
@@ -2827,6 +2839,9 @@ function PortfolioGlobalPage() {
               <tr key={e.id} className={`border-b border-neutral-800/30 last:border-0 ${i % 2 !== 0 ? 'bg-neutral-900/20' : ''}`}>
                 <td className="px-6 py-4 text-sm text-white">
                   {e.name}
+                  {PE_IDS.includes(e.id) && (
+                    <span className="ml-2 text-[9px] px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 uppercase tracking-wider align-middle">Private Equity</span>
+                  )}
                   {e.ownershipPct < 1 && (
                     <span className="block text-[10px] text-neutral-500 mt-0.5">
                       {(e.ownershipPct * 100).toFixed(0)}% détenu — {e.rawCash.toLocaleString('fr-FR')} FCFA à 100%
@@ -2863,9 +2878,9 @@ function PortfolioGlobalPage() {
       <div className="bg-neutral-900/50 rounded-2xl border border-neutral-800/50 overflow-hidden mb-8">
         <div className="p-6 pb-4">
           <h3 className="text-sm text-neutral-400 uppercase tracking-wider">Bilan Global du Fonds</h3>
-          <p className="text-[11px] text-neutral-600 mt-1">Capital Risque (RC, RC Trading, FCP, RTA, RPP) poolé pour un rendement global, activités opérationnelles en résultat net séparé</p>
+          <p className="text-[11px] text-neutral-600 mt-1">Capital Risque (RC, RC Trading, FCP, RTA, RPP) poolé pour un rendement global ; Private Equity (ForgeSafe, Consulting, AI for Afrika, Gourmandises) en résultat net séparé — deux vues distinctes du patrimoine détenu par Abayili Investissement</p>
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 px-6 pb-6">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 px-6 pb-6">
           <div>
             <p className="text-[10px] text-neutral-500 uppercase tracking-wider mb-1">Capital Risque investi</p>
             <p className="text-sm text-white">{totalCapitalCR.toLocaleString('fr-FR')} FCFA</p>
@@ -2873,6 +2888,10 @@ function PortfolioGlobalPage() {
           <div>
             <p className="text-[10px] text-neutral-500 uppercase tracking-wider mb-1">Rendement Global (Capital Risque)</p>
             <p className={`text-sm font-medium ${totalGainsCR >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{totalGainsCR >= 0 ? '+' : ''}{totalGainsCR.toLocaleString('fr-FR')} FCFA ({totalGainsCR >= 0 ? '+' : ''}{rendementGlobalCRPct.toFixed(1)}%)</p>
+          </div>
+          <div>
+            <p className="text-[10px] text-neutral-500 uppercase tracking-wider mb-1">Résultat Private Equity</p>
+            <p className={`text-sm font-medium ${totalResultatPE >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{totalResultatPE >= 0 ? '+' : ''}{totalResultatPE.toLocaleString('fr-FR')} FCFA</p>
           </div>
           <div>
             <p className="text-[10px] text-neutral-500 uppercase tracking-wider mb-1">Résultat Net Opérationnel</p>
@@ -2883,6 +2902,7 @@ function PortfolioGlobalPage() {
             <p className={`text-sm font-medium ${creationValeurTotale >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{creationValeurTotale >= 0 ? '+' : ''}{creationValeurTotale.toLocaleString('fr-FR')} FCFA</p>
           </div>
         </div>
+        <p className="text-[10px] text-neutral-600 px-6 pb-4 -mt-2">Résultat Private Equity inclus dans le Résultat Net Opérationnel ci-contre (pas additionné une 2e fois) — détail par société dans le tableau Cash Disponible plus bas.</p>
         {globalEvolutionPoints.length > 0 && (
           <div className="px-6 pb-6">
             <p className="text-[11px] text-neutral-500 mb-3">Évolution cumulée (gains Capital Risque réalisés + résultat net opérationnel), mois par mois</p>
