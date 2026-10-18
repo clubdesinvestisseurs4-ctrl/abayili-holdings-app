@@ -2665,11 +2665,18 @@ function PortfolioGlobalPage() {
           // que le capital était juste investi, pas perdu).
           const isPlacement = (comp.liquidity || 'cash') === 'placé';
           const isCapitalOrReserve = (t) => t.category === 'Apport Capital' || t.category === 'Charges Financières RESERVES';
-          const apports = isPlacement ? txs.filter(t => t.type === 'revenue' && t.category === 'Apport Capital').reduce((s, t) => s + (t.amount || 0), 0) : 0;
-          const retraits = isPlacement ? txs.filter(t => t.type === 'expense' && t.category === 'Apport Capital').reduce((s, t) => s + (t.amount || 0), 0) : 0;
+          // capitalNet/gainsCR calculés pour TOUTES les entités (pas seulement les
+          // "placement") depuis le 2026-10-18 : nécessaire pour le Rendement Global
+          // Consolidé (Capital Risque + Private Equity) plus bas. Sans incidence sur les
+          // entités sans Apport Capital tracé (Consulting, AI for Afrika, Gourmandises) :
+          // apports/retraits valent 0, gainsCR = revenue - expense comme avant. Pour
+          // ForgeSafe (JV à 50%, Apport Capital suivi), ça sépare enfin son vrai résultat
+          // opérationnel de ses mouvements de capital, comme pour le Capital Risque.
+          const apports = txs.filter(t => t.type === 'revenue' && t.category === 'Apport Capital').reduce((s, t) => s + (t.amount || 0), 0);
+          const retraits = txs.filter(t => t.type === 'expense' && t.category === 'Apport Capital').reduce((s, t) => s + (t.amount || 0), 0);
           const capitalNet = apports - retraits;
-          const gainsReels = isPlacement ? txs.filter(t => t.type === 'revenue' && !isCapitalOrReserve(t)).reduce((s, t) => s + (t.amount || 0), 0) : 0;
-          const chargesReelles = isPlacement ? txs.filter(t => t.type === 'expense' && !isCapitalOrReserve(t)).reduce((s, t) => s + (t.amount || 0), 0) : 0;
+          const gainsReels = txs.filter(t => t.type === 'revenue' && !isCapitalOrReserve(t)).reduce((s, t) => s + (t.amount || 0), 0);
+          const chargesReelles = txs.filter(t => t.type === 'expense' && !isCapitalOrReserve(t)).reduce((s, t) => s + (t.amount || 0), 0);
           let gainsCR = gainsReels - chargesReelles;
 
           // Pour une entité "capital placé", le cash affiché doit être la
@@ -2784,7 +2791,22 @@ function PortfolioGlobalPage() {
   // inventé sans base de comparaison commune serait trompeur.
   const PE_IDS = ['forgesafe_digital', 'abayili_consulting', 'ai_for_afrika', 'gourmandises_africaines'];
   const peEntities = entityStats.filter(e => PE_IDS.includes(e.id));
-  const totalResultatPE = peEntities.reduce((s, e) => s + e.cash, 0);
+  // gainsCR (pas cash) : pour ForgeSafe, cash inclut ses mouvements d'Apport Capital
+  // (JV à 50%) - gainsCR isole le vrai résultat opérationnel, cohérent avec le Capital
+  // Risque ci-dessus et nécessaire pour ne pas compter du capital comme de la performance.
+  const totalResultatPE = peEntities.reduce((s, e) => s + (e.gainsCR || 0), 0);
+  const totalCapitalPE = peEntities.reduce((s, e) => s + (e.capitalNet || 0), 0);
+
+  // Rendement Global Consolidé (2026-10-18) : Capital Risque ET Private Equity sont
+  // tous les deux des actifs détenus par Abayili Investissement - un seul rendement %
+  // qui poole gains et capital des DEUX groupes, pas juste du Capital Risque. Le capital
+  // de ForgeSafe (seule PE avec un Apport Capital tracé) s'ajoute à celui du Capital
+  // Risque au dénominateur ; Consulting/AI for Afrika/Gourmandises n'ont pas de capital
+  // tracé (dénominateur inchangé pour elles) mais leur résultat compte bien au numérateur,
+  // donc leur performance pèse dans le rendement global sans fausser la base de calcul.
+  const totalCapitalConsolide = totalCapitalCR + totalCapitalPE;
+  const totalGainsConsolide = totalGainsCR + totalResultatPE;
+  const rendementGlobalConsolidePct = totalCapitalConsolide > 0 ? (totalGainsConsolide / totalCapitalConsolide) * 100 : 0;
 
   // Courbe d'évolution globale : cumul mensuel poolé de TOUTES les
   // entités (gain réel du Capital Risque + résultat net des sociétés
@@ -2878,7 +2900,17 @@ function PortfolioGlobalPage() {
       <div className="bg-neutral-900/50 rounded-2xl border border-neutral-800/50 overflow-hidden mb-8">
         <div className="p-6 pb-4">
           <h3 className="text-sm text-neutral-400 uppercase tracking-wider">Bilan Global du Fonds</h3>
-          <p className="text-[11px] text-neutral-600 mt-1">Capital Risque (RC, RC Trading, FCP, RTA, RPP) poolé pour un rendement global ; Private Equity (ForgeSafe, Consulting, AI for Afrika, Gourmandises) en résultat net séparé — deux vues distinctes du patrimoine détenu par Abayili Investissement</p>
+          <p className="text-[11px] text-neutral-600 mt-1">Capital Risque + Private Equity poolés pour un seul rendement consolidé du patrimoine détenu par Abayili Investissement, avec le détail des deux groupes ci-dessous</p>
+          <div className="mt-4 flex items-baseline gap-3">
+            <span className="text-[11px] text-neutral-500 uppercase tracking-wider">Rendement Global Consolidé</span>
+            <span className={`text-2xl font-light ${totalGainsConsolide >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+              {totalGainsConsolide >= 0 ? '+' : ''}{rendementGlobalConsolidePct.toFixed(1)}%
+            </span>
+            <span className={`text-sm ${totalGainsConsolide >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+              ({totalGainsConsolide >= 0 ? '+' : ''}{totalGainsConsolide.toLocaleString('fr-FR')} FCFA)
+            </span>
+          </div>
+          <p className="text-[10px] text-neutral-600 mt-1">Sur {totalCapitalConsolide.toLocaleString('fr-FR')} FCFA de capital tracé (Capital Risque + ForgeSafe) — Consulting/AI for Afrika/Gourmandises n'ont pas de capital apporté tracé, mais leur résultat compte dans le gain ci-dessus</p>
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 px-6 pb-6">
           <div>
