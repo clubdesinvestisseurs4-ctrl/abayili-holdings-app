@@ -18,13 +18,31 @@ const getApiUrl = () => {
 
 const API_BASE_URL = getApiUrl();
 
+// Copie de secours sur AWS Lambda (2026-12-27, Render suspendu pour quota gratuit) :
+// même code, mêmes données (Firebase). Si Render ne répond pas sous 12s ou renvoie
+// 502/503/504, l'app passe sur AWS et y reste 10 min avant de réessayer Render.
+const FALLBACK_API_URL = (import.meta.env.VITE_API_FALLBACK_URL
+  || 'https://di2nshpr5d2l22d4cofjc7fzee0juhrg.lambda-url.eu-central-1.on.aws').replace(/\/+$/, '').replace(/(\/api)?$/, '/api');
+const SECOURS_KEY = 'abayili_api_secours_jusqua';
+const PRIMARY_TIMEOUT_MS = 12000;
+const enSecours = () => Number(localStorage.getItem(SECOURS_KEY) || 0) > Date.now();
+
 // Instance Axios avec intercepteur pour le token
 const api = axios.create({
   baseURL: API_BASE_URL,
-  // 45s (pas 30s) : le backend Render (offre gratuite) peut se réveiller en
-  // ~30-50s après une période d'inactivité - un timeout trop court coupait
-  // la toute première requête pile pendant ce réveil.
+  // 45s : marge pour le réveil à froid du serveur de secours. Sur Render, la
+  // requête est coupée plus tôt (PRIMARY_TIMEOUT_MS) pour basculer sur AWS.
   timeout: 45000,
+});
+
+api.interceptors.request.use((config) => {
+  if (config.__surSecours || (FALLBACK_API_URL !== API_BASE_URL && enSecours())) {
+    config.baseURL = FALLBACK_API_URL;
+    config.__surSecours = true;
+  } else if (FALLBACK_API_URL !== API_BASE_URL) {
+    config.timeout = PRIMARY_TIMEOUT_MS;
+  }
+  return config;
 });
 
 // Intercepteur pour ajouter le token JWT
@@ -79,6 +97,16 @@ api.interceptors.response.use(
     const config = error.config;
     const status = error.response?.status;
     const isRetryable = !status /* timeout / erreur réseau */ || RETRYABLE_STATUSES.includes(status);
+
+    // Render ne répond pas : bascule immédiate sur la copie AWS.
+    if (config && isRetryable && !config.__surSecours && FALLBACK_API_URL !== API_BASE_URL) {
+      console.warn(`Serveur principal indisponible (${status || 'timeout/réseau'}) : bascule sur le serveur de secours`);
+      localStorage.setItem(SECOURS_KEY, String(Date.now() + 10 * 60 * 1000));
+      config.__surSecours = true;
+      config.baseURL = FALLBACK_API_URL;
+      config.timeout = 45000;
+      return api(config);
+    }
 
     if (config && isRetryable) {
       config.__retryCount = (config.__retryCount || 0) + 1;
