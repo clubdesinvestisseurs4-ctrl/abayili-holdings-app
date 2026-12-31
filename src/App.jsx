@@ -48,7 +48,7 @@ const Icons = {
 // ==================== COMPANIES CONFIG ====================
 const COMPANIES = {
   abayili_invest: { id: 'abayili_invest', name: 'Abayili Investissement', shortName: 'AI', description: 'Société de Capital-Risque', icon: 'Building2', liquidity: 'cash',
-    departments: ['abayili_invest_rc', 'abayili_invest_rc_trading', 'abayili_invest_fcp', 'abayili_invest_rta', 'abayili_invest_rpp_c1'],
+    departments: ['abayili_invest_rc', 'abayili_invest_rc_trading', 'abayili_invest_fcp', 'abayili_invest_rta', 'abayili_invest_rpp_c1', 'abayili_invest_reserve_imprevus', 'abayili_invest_reserve_caution'],
     revenueCategories: [{ id: 'commissions', name: 'Commissions', icon: '💰' }, { id: 'produits_financiers', name: 'Produits Financiers', icon: '📈' }, { id: 'dividendes_recus', name: 'Dividendes reçus', icon: '💵' }, { id: 'apport_capital', name: 'Apport Capital', icon: '🏦' }, { id: 'report_a_nouveau', name: 'Report à nouveau', icon: '↪️' }],
     expenseCategories: [{ id: 'charges_fixes', name: 'Charges Fixes', icon: '🏢' }, { id: 'charges_financières_RESERVES', name: 'Charges Financières RESERVES', icon: '🏢' }, { id: 'charges_financières_Apport_capital', name: 'Charges Financières Apport Capital', icon: '🏢' }, { id: 'prelevements_personnels', name: 'Prélèvements personnels', icon: '👤' }, { id: 'charges_fixes_donations', name: 'Charges Fixes Donations', icon: '🏢' }, { id: 'charges_fixes_frais_opérationnels', name: 'Charges Fixes Frais Opérationnels', icon: '🏢' }, { id: 'charges_variables', name: 'Charges Variables', icon: '📊' }, { id: 'charges_financières', name: 'Charges Financières', icon: '🏢' }, { id: 'charges_exceptionnelles', name: 'Charges Exceptionnelles', icon: '⚡' }]
   },
@@ -74,6 +74,19 @@ const COMPANIES = {
   abayili_invest_rpp_c1: { id: 'abayili_invest_rpp_c1', parentId: 'abayili_invest', name: 'Réseau Parieurs Pro — Compte 1', shortName: 'RPP C1', description: 'Abayili Investissement — Département Capital Risque', icon: 'Target', liquidity: 'placé',
     revenueCategories: [{ id: 'produits_financiers', name: 'Produits Financiers', icon: '📈' }, { id: 'apport_capital', name: 'Apport Capital', icon: '🏦' }],
     expenseCategories: [{ id: 'charges_financières', name: 'Charges Financières', icon: '🏢' }, { id: 'apport_capital_retrait', name: 'Apport Capital', icon: '🏦' }]
+  },
+  // Réserves (2026-12-31) : les coffres Wave IMPRÉVUS et CAUTION (local), suivis dans
+  // l'app au lieu du fichier personnel. Mettre de l'argent dans un coffre = "Charges
+  // Financières RESERVES" chez Abayili Investissement + "Apport Capital" ici : un transfert
+  // interne, l'argent reste dans le patrimoine du groupe (voir src/finance/bilan.mjs).
+  // liquidity 'réserve' : du cash mis de côté, ni disponible au quotidien ni placé.
+  abayili_invest_reserve_imprevus: { id: 'abayili_invest_reserve_imprevus', parentId: 'abayili_invest', name: 'Réserve Imprévus', shortName: 'Imprévus', description: 'Abayili Investissement — Wave Coffre IMPRÉVUS', icon: 'Shield', liquidity: 'réserve',
+    revenueCategories: [{ id: 'apport_capital', name: 'Apport Capital', icon: '🏦' }, { id: 'report_a_nouveau', name: 'Report à nouveau', icon: '↪️' }, { id: 'produits_financiers', name: 'Produits Financiers', icon: '📈' }],
+    expenseCategories: [{ id: 'apport_capital_retrait', name: 'Apport Capital', icon: '🏦' }, { id: 'prelevements_personnels', name: 'Prélèvements personnels', icon: '👤' }, { id: 'charges_exceptionnelles', name: 'Charges Exceptionnelles', icon: '⚡' }]
+  },
+  abayili_invest_reserve_caution: { id: 'abayili_invest_reserve_caution', parentId: 'abayili_invest', name: 'Réserve Caution', shortName: 'Caution', description: 'Abayili Investissement — Wave Coffre CAUTION (futur local)', icon: 'Building2', liquidity: 'réserve',
+    revenueCategories: [{ id: 'apport_capital', name: 'Apport Capital', icon: '🏦' }, { id: 'report_a_nouveau', name: 'Report à nouveau', icon: '↪️' }, { id: 'produits_financiers', name: 'Produits Financiers', icon: '📈' }],
+    expenseCategories: [{ id: 'apport_capital_retrait', name: 'Apport Capital', icon: '🏦' }, { id: 'prelevements_personnels', name: 'Prélèvements personnels', icon: '👤' }, { id: 'charges_exceptionnelles', name: 'Charges Exceptionnelles', icon: '⚡' }]
   },
   // Participation Private Equity d'Abayili Investissement (50%, pas une
   // acquisition totale) - une société à part entière, pas un département
@@ -2497,7 +2510,7 @@ const GLOBAL_CASH_REFERENCE_ID = 'GLOBAL_CASH_RECONCILIATION';
 // vérification, considéré immobilisé. Si les deux totaux concordent, "les
 // comptes sont bons". Distinct du "Bilan Global du Fonds" plus bas, qui lui
 // inclut le capital placé pour une vue de performance, pas de réconciliation.
-function CashReconciliationWidget({ totalCashApp }) {
+function CashReconciliationWidget({ totalCashApp, totalReservesApp = 0 }) {
   const [snapshots, setSnapshots] = useState(null);
   const [error, setError] = useState(null);
   const [form, setForm] = useState({ date: new Date().toISOString().split('T')[0], totalExcel: '', reserves: '', note: '' });
@@ -2631,7 +2644,7 @@ function CashReconciliationWidget({ totalCashApp }) {
           <Icons.Plus size={14} />{submitting ? '...' : 'Ajouter'}
         </button>
       </form>
-      <p className="text-[10px] text-neutral-600 mt-2">Réserves = Wave Coffre IMPREVUS + Wave Coffre CAUTION (sorties d'Abayili Investissement, suivies dans le fichier Gestion Personnelle séparé) - pas du cash mobilisable au quotidien, exclu automatiquement du calcul.</p>
+      <p className="text-[10px] text-neutral-600 mt-2">Réserves = Wave Coffre IMPREVUS + Wave Coffre CAUTION, à exclure du total Excel : elles ne sont pas du cash mobilisable au quotidien. Elles sont suivies dans l'app depuis 2027 (départements Réserve Imprévus et Réserve Caution) : {totalReservesApp.toLocaleString('fr-FR')} FCFA aujourd'hui, à comparer aux coffres Wave.</p>
     </div>
   );
 }
@@ -2762,6 +2775,8 @@ function PortfolioGlobalPage() {
 
   const cashEntities = entityStats.filter(e => e.liquidity === 'cash');
   const placeEntities = entityStats.filter(e => e.liquidity === 'placé');
+  const reserveEntities = entityStats.filter(e => e.liquidity === 'réserve');
+  const totalReserves = reserveEntities.reduce((s, e) => s + e.cash, 0);
   // Part de RC réellement en cash (stablecoins) selon le ratio live Binance - déplacée
   // de "Capital Placé" vers "Cash dispo" dans les totaux uniquement (le tableau détaillé
   // ci-dessous garde RC dans la section Placé avec sa valeur totale, note explicative).
@@ -2911,7 +2926,7 @@ function PortfolioGlobalPage() {
         <p className="text-neutral-500 text-sm mt-1">Vue consolidée du groupe Abayili Holdings depuis le début — le bilan de chaque année est dans « Bilan annuel »</p>
       </div>
 
-      <CashReconciliationWidget totalCashApp={totalCashReel} />
+      <CashReconciliationWidget totalCashApp={totalCashReel} totalReservesApp={totalReserves} />
 
       {/* Bilan Global / Rendement Global du fonds - vue "coup d'œil" qui
           répond à "est-ce que le fonds, dans son ensemble, performe ?",
@@ -2963,7 +2978,8 @@ function PortfolioGlobalPage() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+        <MetricCard label="Réserves (coffres Imprévus et Caution, mis de côté)" value={`${totalReserves.toLocaleString('fr-FR')} FCFA`} positive={totalReserves >= 0} icon="Shield" />
         <MetricCard label="Cash Disponible (comptes + part stable de RC en USDT live)" value={`${totalCash >= 0 ? '+' : ''}${totalCash.toLocaleString('fr-FR')} FCFA`} positive={totalCash >= 0} icon="PiggyBank" />
         <MetricCard label="Capital Placé (Cryptos, FCP, RTA, RPP — immobilisé, pas mobilisable)" value={`${totalPlace >= 0 ? '+' : ''}${totalPlace.toLocaleString('fr-FR')} FCFA`} positive={totalPlace >= 0} icon="TrendingUp" />
       </div>
@@ -2993,6 +3009,7 @@ function PortfolioGlobalPage() {
             ? [...cashEntities, { id: 'rc_cash_portion', name: 'Réseau Cryptos — Actifs (part cash, USDT live)', cash: rcCashPortion, rawCash: rcCashPortion, ownershipPct: 1 }]
             : cashEntities,
           totalCash, 'text-emerald-400')}
+        {reserveEntities.length > 0 && renderSection('Réserves', 'Shield', reserveEntities, totalReserves, 'text-sky-400')}
         {renderSection('Capital Placé', 'TrendingUp', placeEntities, totalPlace, 'text-amber-400')}
       </div>
     </div>

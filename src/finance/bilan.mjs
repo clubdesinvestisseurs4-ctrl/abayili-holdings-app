@@ -12,7 +12,10 @@
 //                       Capital": money sent to a department or a group company
 //                       (internal transfer, confirmed by the owner on 2026-12-31);
 //   - retrait_reserves  "Charges Financières RESERVES" on a cash entity: money moved to the
-//                       owner's personal reserves (Wave vaults), it leaves the group;
+//                       reserves (Wave vaults). Until 2026 the vaults were outside the app and
+//                       the money left the group; from 2027 they are the "réserve"
+//                       departments of Abayili Investissement, so the transfer is internal
+//                       (the department records the same amount as "Apport Capital");
 //   - achat_actif       "Charges Financières RESERVES" on a "placé" entity: an asset bought
 //                       with capital already counted (crypto...), neutral for its value;
 //   - dividende_verse   "Dividendes versés": profit handed to Abayili Investissement. Not a
@@ -25,7 +28,10 @@
 //   - report            "Report à nouveau": cash carried from a year kept outside the app,
 //                       part of the opening position, not of the year's result.
 //
-// Value of an entity at a date: cash entities = cumulated revenue - expense; "placé"
+// Three kinds of entity (`liquidity`): "cash" (money available), "réserve" (money kept
+// aside in the vaults: same ledger as cash, shown apart) and "placé" (invested).
+//
+// Value of an entity at a date: cash and réserve entities = cumulated revenue - expense; "placé"
 // entities = net capital + performance (same as the dashboards); the FCP uses its manual
 // valuations (latest of each fund) when there are some. By construction:
 //   value(end) - value(start) = result + apports - retraits     (checked by the tests)
@@ -131,6 +137,7 @@ export function entityYear(entity, txs, valuations, year) {
     prelevements: sums.prelevement,
     valeurDebut, valeurFin,
     tresorerieFin: (entity.liquidity || 'cash') === 'cash' ? valeurFin : 0,
+    reserveFin: entity.liquidity === 'réserve' ? valeurFin : 0, versesReserves: 0,
     placeFin: (entity.liquidity || 'cash') === 'placé' ? valeurFin : 0,
     transactions: inYear.length, pending,
     categories: Object.entries(byCategory).map(([key, amount]) => {
@@ -142,7 +149,7 @@ export function entityYear(entity, txs, valuations, year) {
 
 const SUMMED = ['produits', 'charges', 'resultat', 'apports', 'retraitsCapital', 'envoisGroupe',
   'retraitsReserves', 'achatsActifs', 'dividendesVerses', 'dividendesRecus', 'report', 'prelevements',
-  'valeurDebut', 'valeurFin', 'tresorerieFin', 'placeFin', 'transactions', 'pending'];
+  'valeurDebut', 'valeurFin', 'tresorerieFin', 'reserveFin', 'placeFin', 'versesReserves', 'transactions', 'pending'];
 
 // Sum of rows, each weighted by its ownership share (counts are not weighted).
 export function sumRows(rows, { weighted = true } = {}) {
@@ -165,6 +172,14 @@ export function groupYear(companies, data, year) {
     const departements = all.filter(d => d.parentId === c.id).map(rowOf);
     if (!departements.length) return { ...own, departements: [] };
     const sub = sumRows([{ ...own, ownershipPct: 1 }, ...departements.map(d => ({ ...d, ownershipPct: 1 }))]);
+    // Money put in a reserve department is a transfer inside the company, not a withdrawal:
+    // the parent's "Charges Financières RESERVES" and the department's "Apport Capital"
+    // cancel out (both are removed, the value and the control are unchanged).
+    const versesReserves = Math.min(sub.retraitsReserves,
+      departements.filter(d => d.liquidity === 'réserve').reduce((s, d) => s + d.apports, 0));
+    sub.retraitsReserves -= versesReserves;
+    sub.apports -= versesReserves;
+    sub.versesReserves = versesReserves;
     return { ...own, ...sub, ownershipPct: own.ownershipPct, propre: own, departements };
   });
   const groupe = sumRows(societes);
@@ -272,10 +287,15 @@ export function interpret(current, previous, { today } = {}) {
   const actif = g.valeurFin;
   if (actif > 0) {
     const liquide = (g.tresorerieFin / actif) * 100;
+    const reserve = ((g.reserveFin || 0) / actif) * 100;
+    const place = 100 - liquide - reserve;
+    const parts = [`${liquide.toFixed(0)} % en trésorerie disponible`];
+    if (g.reserveFin) parts.push(`${reserve.toFixed(0)} % en réserves (${fcfa(g.reserveFin)})`);
+    if (Math.round(place)) parts.push(`${place.toFixed(0)} % placé (cryptos, fonds, paris)`);
     out.push({
-      tone: liquide < 20 ? 'warning' : 'neutral',
-      text: `Au 31/12, le patrimoine du groupe vaut ${fcfa(actif)} : ${liquide.toFixed(0)} % en trésorerie disponible, ${(100 - liquide).toFixed(0)} % placé (cryptos, fonds, paris)`
-        + (liquide < 20 ? ' : peu de liquidités en cas d\'imprévu.' : '.'),
+      tone: liquide + reserve < 20 ? 'warning' : 'neutral',
+      text: `Au 31/12, le patrimoine du groupe vaut ${fcfa(actif)} : ${parts.join(', ')}`
+        + (liquide + reserve < 20 ? ' : peu de liquidités en cas d\'imprévu.' : '.'),
     });
   }
   const variation = g.valeurFin - g.valeurDebut;
@@ -284,9 +304,10 @@ export function interpret(current, previous, { today } = {}) {
     tone: 'neutral',
     text: `Le patrimoine a varié de ${signed(variation)} sur l'année : ${signed(g.resultat)} de résultat et ${signed(capitalNet)} de mouvements de capital`
       + (g.retraitsReserves || g.prelevements
-        ? `, dont ${[g.prelevements ? `${fcfa(g.prelevements)} de prélèvements pour toi` : '', g.retraitsReserves ? `${fcfa(g.retraitsReserves)} mis dans tes réserves` : ''].filter(Boolean).join(' et ')}.`
+        ? `, dont ${[g.prelevements ? `${fcfa(g.prelevements)} de prélèvements pour toi` : '', g.retraitsReserves ? `${fcfa(g.retraitsReserves)} sortis vers des réserves hors de l'application` : ''].filter(Boolean).join(' et ')}.`
         : '.'),
   });
+  if (g.versesReserves) out.push({ tone: 'neutral', text: `${fcfa(g.versesReserves)} ont été mis dans les réserves du groupe (Imprévus, Caution) : ils restent dans le patrimoine.` });
 
   const placement = current.societes.flatMap(r => r.departements.length ? r.departements : []).filter(d => d.liquidity === 'placé');
   const capitalPlace = placement.reduce((s, d) => s + d.valeurDebut + d.apports - d.retraitsCapital, 0);

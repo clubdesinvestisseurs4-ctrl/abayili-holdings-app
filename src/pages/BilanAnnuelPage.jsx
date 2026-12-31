@@ -40,6 +40,7 @@ function CompanyDetail({ r }) {
     ['Envois aux sociétés du groupe', -r.envoisGroupe],
     ['Prélèvements personnels', -r.prelevements],
     ['Retraits vers tes réserves', -r.retraitsReserves],
+    ['Mis dans les réserves du groupe', r.versesReserves ? -r.versesReserves : 0],
     ['Dividendes versés', -r.dividendesVerses],
   ].filter(([, v]) => v);
   return (
@@ -67,6 +68,7 @@ function CompanyDetail({ r }) {
           {mouvements.map(([k, v]) => <p key={k} className="flex justify-between text-neutral-400 py-0.5"><span>{k}</span><span>{signed(v)}</span></p>)}
           <p className={`flex justify-between py-0.5 ${tint(r.resultat)}`}><span>Résultat de l'année</span><span>{signed(r.resultat)}</span></p>
           <p className="flex justify-between text-white border-t border-neutral-800 mt-2 pt-2"><span>Situation au 31 décembre</span><span>{fmt(r.valeurFin)}</span></p>
+          {r.reserveFin > 0 && <p className="text-neutral-500 mt-1">dont réserves : {fmt(r.reserveFin)}</p>}
           {r.placeFin > 0 && <p className="text-neutral-500 mt-1">dont placé : {fmt(r.placeFin)}</p>}
           {r.ownershipPct < 1 && <p className="text-neutral-500 mt-2">Chiffres à 100 %. Le groupe en compte {Math.round(r.ownershipPct * 100)} %.</p>}
         </div>

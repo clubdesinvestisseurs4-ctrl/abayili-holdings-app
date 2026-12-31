@@ -125,3 +125,30 @@ test('years and plain-language reading', () => {
   const empty = interpret(groupYear(C, data([]), 2024), null, {});
   assert.equal(empty[0].text, 'Aucune transaction validée en 2024.');
 });
+
+test('reserve departments: filling a vault stays in the group', () => {
+  const companies = {
+    inv: { id: 'inv', name: 'Investissement', liquidity: 'cash' },
+    res: { id: 'res', name: 'Réserve Caution', parentId: 'inv', liquidity: 'réserve' },
+  };
+  const tx = (date, type, category, amount) => ({ date, type, category, amount, status: 'validated' });
+  const data = {
+    inv: { txs: [tx('2027-01-05', 'revenue', 'Commissions', 100000), tx('2027-01-10', 'expense', 'Charges Financières RESERVES', 30000),
+      tx('2027-02-01', 'expense', 'Charges Financières RESERVES', 5000)] },
+    res: { txs: [tx('2027-01-01', 'revenue', 'Report à nouveau', 159500), tx('2027-01-10', 'revenue', 'Apport Capital', 30000),
+      tx('2027-03-01', 'expense', 'Prélèvements personnels', 2000)] },
+  };
+  const y = groupYear(companies, data, 2027);
+  const g = y.groupe;
+  assert.equal(g.resultat, 100000);
+  assert.equal(g.versesReserves, 30000);
+  assert.equal(g.retraitsReserves, 5000); // the second transfer has no counterpart: it left the group
+  assert.equal(g.apports, 0);
+  assert.equal(g.reserveFin, 187500);
+  assert.equal(g.tresorerieFin, 65000);
+  assert.equal(g.valeurFin, 252500);
+  assert.equal(y.controle.ecart, 0);
+  const text = interpret(y, null, {}).map(i => i.text).join('\n');
+  assert.match(text, /en réserves/);
+  assert.match(text, /mis dans les réserves du groupe/);
+});
