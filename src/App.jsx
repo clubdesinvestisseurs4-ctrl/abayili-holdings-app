@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { TransactionAPI, BudgetAPI, ObjectiveAPI, AnalyticsAPI, PionexAPI, ValuationAPI, BinanceAPI, WalletAPI } from './services/api';
+import { classify } from './finance/bilan.mjs';
+import BilanAnnuelPage from './pages/BilanAnnuelPage';
 
 // ==================== ICONS ====================
 const Icons = {
@@ -47,7 +49,7 @@ const Icons = {
 const COMPANIES = {
   abayili_invest: { id: 'abayili_invest', name: 'Abayili Investissement', shortName: 'AI', description: 'Société de Capital-Risque', icon: 'Building2', liquidity: 'cash',
     departments: ['abayili_invest_rc', 'abayili_invest_rc_trading', 'abayili_invest_fcp', 'abayili_invest_rta', 'abayili_invest_rpp_c1'],
-    revenueCategories: [{ id: 'commissions', name: 'Commissions', icon: '💰' }, { id: 'produits_financiers', name: 'Produits Financiers', icon: '📈' }, { id: 'apport_capital', name: 'Apport Capital', icon: '🏦' }],
+    revenueCategories: [{ id: 'commissions', name: 'Commissions', icon: '💰' }, { id: 'produits_financiers', name: 'Produits Financiers', icon: '📈' }, { id: 'dividendes_recus', name: 'Dividendes reçus', icon: '💵' }, { id: 'apport_capital', name: 'Apport Capital', icon: '🏦' }, { id: 'report_a_nouveau', name: 'Report à nouveau', icon: '↪️' }],
     expenseCategories: [{ id: 'charges_fixes', name: 'Charges Fixes', icon: '🏢' }, { id: 'charges_financières_RESERVES', name: 'Charges Financières RESERVES', icon: '🏢' }, { id: 'charges_financières_Apport_capital', name: 'Charges Financières Apport Capital', icon: '🏢' }, { id: 'charges_fixes_donations', name: 'Charges Fixes Donations', icon: '🏢' }, { id: 'charges_fixes_frais_opérationnels', name: 'Charges Fixes Frais Opérationnels', icon: '🏢' }, { id: 'charges_variables', name: 'Charges Variables', icon: '📊' }, { id: 'charges_financières', name: 'Charges Financières', icon: '🏢' }, { id: 'charges_exceptionnelles', name: 'Charges Exceptionnelles', icon: '⚡' }]
   },
   // Réseau Cryptos scindé en deux : l'achat/détention d'actifs crypto (RC) et
@@ -61,7 +63,7 @@ const COMPANIES = {
     revenueCategories: [{ id: 'produits_financiers', name: 'Produits Financiers', icon: '📈' }, { id: 'apport_capital', name: 'Apport Capital', icon: '🏦' }],
     expenseCategories: [{ id: 'charges_financières', name: 'Charges Financières', icon: '🏢' }, { id: 'charges_financières_RESERVES', name: 'Charges Financières RESERVES', icon: '💼' }, { id: 'apport_capital_retrait', name: 'Apport Capital', icon: '🏦' }]
   },
-  abayili_invest_fcp: { id: 'abayili_invest_fcp', parentId: 'abayili_invest', name: 'FCP', shortName: 'FCP', description: 'Abayili Investissement — Département Capital Risque', icon: 'Layers', liquidity: 'placé',
+  abayili_invest_fcp: { id: 'abayili_invest_fcp', parentId: 'abayili_invest', name: 'FCP', shortName: 'FCP', description: 'Abayili Investissement — Département Capital Risque', icon: 'Layers', liquidity: 'placé', usesValuations: true,
     revenueCategories: [{ id: 'produits_financiers', name: 'Produits Financiers', icon: '📈' }, { id: 'apport_capital', name: 'Apport Capital', icon: '🏦' }],
     expenseCategories: [{ id: 'charges_financières', name: 'Charges Financières', icon: '🏢' }, { id: 'charges_financières_RESERVES', name: 'Charges Financières RESERVES', icon: '💼' }, { id: 'apport_capital_retrait', name: 'Apport Capital', icon: '🏦' }]
   },
@@ -90,16 +92,16 @@ const COMPANIES = {
     expenseCategories: [{ id: 'charges_financières', name: 'Charges Financières', icon: '🏢' }, { id: 'charges_variables', name: 'Charges Variables', icon: '📊' }, { id: 'charges_fixes', name: 'Charges Fixes', icon: '🏢' }, { id: 'charges_exceptionnelles', name: 'Charges Exceptionnelles', icon: '⚡' }]
   },
   abayili_consulting: { id: 'abayili_consulting', name: 'Abayili Consulting', shortName: 'AC', description: 'Consulting, Formation & Conférences', icon: 'GraduationCap', liquidity: 'cash',
-    revenueCategories: [{ id: 'formations', name: 'Ventes de Formations', icon: '📚' }, { id: 'consulting', name: 'Missions Consulting', icon: '💼' }, { id: 'conferences', name: 'Conférences', icon: '🎤' }, { id: 'produits_financiers', name: 'Produits Financiers', icon: '📈' }],
-    expenseCategories: [{ id: 'charges_fixes', name: 'Charges Fixes', icon: '🏢' }, { id: 'charges_variables', name: 'Charges Variables', icon: '📊' }, { id: 'charges_financières', name: 'Charges Financières', icon: '🏢' }, { id: 'charges_exceptionnelles', name: 'Charges Exceptionnelles', icon: '⚡' }]
+    revenueCategories: [{ id: 'formations', name: 'Ventes de Formations', icon: '📚' }, { id: 'consulting', name: 'Missions Consulting', icon: '💼' }, { id: 'conferences', name: 'Conférences', icon: '🎤' }, { id: 'produits_financiers', name: 'Produits Financiers', icon: '📈' }, { id: 'apport_capital', name: 'Apport Capital', icon: '🏦' }, { id: 'report_a_nouveau', name: 'Report à nouveau', icon: '↪️' }],
+    expenseCategories: [{ id: 'charges_fixes', name: 'Charges Fixes', icon: '🏢' }, { id: 'charges_variables', name: 'Charges Variables', icon: '📊' }, { id: 'charges_financières', name: 'Charges Financières', icon: '🏢' }, { id: 'charges_exceptionnelles', name: 'Charges Exceptionnelles', icon: '⚡' }, { id: 'dividendes_verses', name: 'Dividendes versés', icon: '💵' }]
   },
   ai_for_afrika: { id: 'ai_for_afrika', name: 'AI for Afrika', shortName: 'AFA', description: 'Intelligence Artificielle & Développement', icon: 'Brain', liquidity: 'cash',
-    revenueCategories: [{ id: 'contrats_dev', name: 'Contrats de Développement', icon: '💻' }, { id: 'licences', name: 'Licences Logicielles', icon: '📜' }, { id: 'maintenance', name: 'Maintenance & Support', icon: '🔧' }],
-    expenseCategories: [{ id: 'charges_fixes_frais_opérationnels', name: 'Charges Fixes Frais Opérationnels', icon: '🏢' }, { id: 'charges_fixes', name: 'Charges Fixes', icon: '🏢' }, { id: 'charges_variables', name: 'Charges Variables', icon: '📊' }, { id: 'charges_financières', name: 'Charges Financières', icon: '🏢' }, { id: 'charges_exceptionnelles', name: 'Charges Exceptionnelles', icon: '⚡' }]
+    revenueCategories: [{ id: 'contrats_dev', name: 'Contrats de Développement', icon: '💻' }, { id: 'licences', name: 'Licences Logicielles', icon: '📜' }, { id: 'maintenance', name: 'Maintenance & Support', icon: '🔧' }, { id: 'apport_capital', name: 'Apport Capital', icon: '🏦' }, { id: 'report_a_nouveau', name: 'Report à nouveau', icon: '↪️' }],
+    expenseCategories: [{ id: 'charges_fixes_frais_opérationnels', name: 'Charges Fixes Frais Opérationnels', icon: '🏢' }, { id: 'charges_fixes', name: 'Charges Fixes', icon: '🏢' }, { id: 'charges_variables', name: 'Charges Variables', icon: '📊' }, { id: 'charges_financières', name: 'Charges Financières', icon: '🏢' }, { id: 'charges_exceptionnelles', name: 'Charges Exceptionnelles', icon: '⚡' }, { id: 'dividendes_verses', name: 'Dividendes versés', icon: '💵' }, { id: 'charges_financières_Apport_capital', name: 'Charges Financières Apport Capital', icon: '🏦' }]
   },
   gourmandises_africaines: { id: 'gourmandises_africaines', name: 'Gourmandises Africaines', shortName: 'GA', description: 'Restauration & Traiteur Africain', icon: 'ChefHat', liquidity: 'cash',
-    revenueCategories: [{ id: 'restauration', name: 'Restauration', icon: '🍽️' }, { id: 'traiteur', name: 'Traiteur & Événements', icon: '🥘' }, { id: 'vente_emporter', name: 'Ventes à Emporter', icon: '📦' }, { id: 'produits_financiers', name: 'Produits Financiers', icon: '📈' }],
-    expenseCategories: [{ id: 'matieres_premieres', name: 'Matières Premières', icon: '🧺' }, { id: 'charges_fixes', name: 'Charges Fixes', icon: '🏢' }, { id: 'charges_variables', name: 'Charges Variables', icon: '📊' }, { id: 'charges_financières', name: 'Charges Financières', icon: '🏦' }, { id: 'charges_exceptionnelles', name: 'Charges Exceptionnelles', icon: '⚡' }]
+    revenueCategories: [{ id: 'restauration', name: 'Restauration', icon: '🍽️' }, { id: 'traiteur', name: 'Traiteur & Événements', icon: '🥘' }, { id: 'vente_emporter', name: 'Ventes à Emporter', icon: '📦' }, { id: 'produits_financiers', name: 'Produits Financiers', icon: '📈' }, { id: 'apport_capital', name: 'Apport Capital', icon: '🏦' }, { id: 'report_a_nouveau', name: 'Report à nouveau', icon: '↪️' }],
+    expenseCategories: [{ id: 'matieres_premieres', name: 'Matières Premières', icon: '🧺' }, { id: 'charges_fixes', name: 'Charges Fixes', icon: '🏢' }, { id: 'charges_variables', name: 'Charges Variables', icon: '📊' }, { id: 'charges_financières', name: 'Charges Financières', icon: '🏦' }, { id: 'charges_exceptionnelles', name: 'Charges Exceptionnelles', icon: '⚡' }, { id: 'dividendes_verses', name: 'Dividendes versés', icon: '💵' }]
   }
 };
 
@@ -2678,6 +2680,13 @@ function PortfolioGlobalPage() {
           const gainsReels = txs.filter(t => t.type === 'revenue' && !isCapitalOrReserve(t)).reduce((s, t) => s + (t.amount || 0), 0);
           const chargesReelles = txs.filter(t => t.type === 'expense' && !isCapitalOrReserve(t)).reduce((s, t) => s + (t.amount || 0), 0);
           let gainsCR = gainsReels - chargesReelles;
+          // Performance as the annual bilan counts it (src/finance/bilan.mjs): only real
+          // income and charges, never capital moved, transfers inside the group, withdrawals
+          // to the reserves or dividends received from a group company.
+          const perf = txs.reduce((s, t) => {
+            const kind = classify(t, comp);
+            return kind === 'produit' ? s + (t.amount || 0) : kind === 'charge' ? s - (t.amount || 0) : s;
+          }, 0);
 
           // Pour une entité "capital placé", le cash affiché doit être la
           // VALEUR totale (capital + gain), pas juste le résidu de FCFA non
@@ -2740,7 +2749,7 @@ function PortfolioGlobalPage() {
             } catch { /* Binance indisponible - RC reste 100% "placé" comme avant */ }
           }
 
-          return { id: comp.id, name: comp.name, liquidity: comp.liquidity || 'cash', revenue, expense, cash, rawCash, ownershipPct, capitalNet, gainsCR, txs, binanceCashFcfa };
+          return { id: comp.id, name: comp.name, liquidity: comp.liquidity || 'cash', revenue, expense, cash, rawCash, ownershipPct, capitalNet, gainsCR, perf, txs, binanceCashFcfa };
         })
       );
       setEntityStats(results);
@@ -2779,7 +2788,10 @@ function PortfolioGlobalPage() {
   const totalCapitalCR = placeEntities.reduce((s, e) => s + (e.capitalNet || 0), 0);
   const totalGainsCR = placeEntities.reduce((s, e) => s + (e.gainsCR || 0), 0);
   const rendementGlobalCRPct = totalCapitalCR > 0 ? (totalGainsCR / totalCapitalCR) * 100 : 0;
-  const creationValeurTotale = totalGainsCR + totalCash;
+  // Cumulated result of the group since the start: performance of the investments plus the
+  // result of the cash companies (dividends between companies counted once). It used to add
+  // the cash balance instead, which counted the capital put in as value created.
+  const resultatCumuleGroupe = totalGainsCR + cashEntities.reduce((s, e) => s + e.perf * (e.ownershipPct ?? 1), 0);
 
   // Private Equity (2026-10-18) : sociétés détenues comme actifs par Abayili
   // Investissement (ForgeSafe and Digital Solutions, Abayili Consulting, AI for
@@ -2798,7 +2810,9 @@ function PortfolioGlobalPage() {
   // tout en retirant le capital qui les couvrait, ce qui affichait à tort un résultat
   // négatif alors que sa trésorerie réelle est positive. cash = résultat net complet,
   // cohérent avec ce que chaque société affiche déjà sur sa propre page.
-  const totalResultatPE = peEntities.reduce((s, e) => s + e.cash, 0);
+  // Result of the companies without the capital they received (corrected 2026-12-31: their
+  // cash balance used to be counted, so a capital contribution looked like a profit).
+  const totalResultatPE = peEntities.reduce((s, e) => s + e.perf * (e.ownershipPct ?? 1), 0);
 
   // Rendement Global Consolidé (2026-10-18) : Capital Risque ET Private Equity sont tous
   // les deux des actifs détenus par Abayili Investissement - un seul rendement % qui
@@ -2822,9 +2836,10 @@ function PortfolioGlobalPage() {
     (e.txs || []).forEach(t => {
       const month = t.date.substring(0, 7);
       if (!byMonthGlobal[month]) byMonthGlobal[month] = 0;
-      if (e.liquidity === 'placé' && (t.category === 'Apport Capital' || t.category === 'Charges Financières RESERVES')) return; // mouvement de capital ou achat d'actif, pas une performance
-      if (t.type === 'revenue') byMonthGlobal[month] += (t.amount || 0) * pct;
-      else if (t.type === 'expense') byMonthGlobal[month] -= (t.amount || 0) * pct;
+      const kind = classify(t, COMPANIES[e.id] || {});
+      if (kind === 'produit') byMonthGlobal[month] += (t.amount || 0) * pct;
+      else if (kind === 'charge') byMonthGlobal[month] -= (t.amount || 0) * pct;
+      // anything else moves capital or money inside the group: not a performance
     });
   });
   const sortedGlobalMonths = Object.keys(byMonthGlobal).sort();
@@ -2893,7 +2908,7 @@ function PortfolioGlobalPage() {
     <div className="p-4 sm:p-6 lg:p-8">
       <div className="mb-6 sm:mb-8">
         <h2 className="text-xl sm:text-2xl font-light tracking-tight">Portefeuille Global</h2>
-        <p className="text-neutral-500 text-sm mt-1">Bilan consolidé du fonds Abayili Investissement — toutes sociétés et départements confondus</p>
+        <p className="text-neutral-500 text-sm mt-1">Vue consolidée du groupe Abayili Holdings depuis le début — le bilan de chaque année est dans « Bilan annuel »</p>
       </div>
 
       <CashReconciliationWidget totalCashApp={totalCashReel} />
@@ -2927,21 +2942,21 @@ function PortfolioGlobalPage() {
           </div>
           <div>
             <p className="text-[10px] text-neutral-500 uppercase tracking-wider mb-1">Résultat Private Equity</p>
-            <p className={`text-sm font-medium ${totalResultatPE >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{totalResultatPE >= 0 ? '+' : ''}{totalResultatPE.toLocaleString('fr-FR')} FCFA</p>
+            <p className={`text-sm font-medium ${totalResultatPE >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{totalResultatPE >= 0 ? '+' : ''}{Math.round(totalResultatPE).toLocaleString('fr-FR')} FCFA</p>
           </div>
           <div>
-            <p className="text-[10px] text-neutral-500 uppercase tracking-wider mb-1">Résultat Net Opérationnel</p>
-            <p className={`text-sm ${totalCash >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{totalCash >= 0 ? '+' : ''}{totalCash.toLocaleString('fr-FR')} FCFA</p>
+            <p className="text-[10px] text-neutral-500 uppercase tracking-wider mb-1">Trésorerie disponible</p>
+            <p className="text-sm text-white">{totalCash.toLocaleString('fr-FR')} FCFA</p>
           </div>
           <div>
-            <p className="text-[10px] text-neutral-500 uppercase tracking-wider mb-1">Création de Valeur Totale</p>
-            <p className={`text-sm font-medium ${creationValeurTotale >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{creationValeurTotale >= 0 ? '+' : ''}{creationValeurTotale.toLocaleString('fr-FR')} FCFA</p>
+            <p className="text-[10px] text-neutral-500 uppercase tracking-wider mb-1">Résultat cumulé du groupe</p>
+            <p className={`text-sm font-medium ${resultatCumuleGroupe >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{resultatCumuleGroupe >= 0 ? '+' : ''}{Math.round(resultatCumuleGroupe).toLocaleString('fr-FR')} FCFA</p>
           </div>
         </div>
-        <p className="text-[10px] text-neutral-600 px-6 pb-4 -mt-2">Résultat Private Equity inclus dans le Résultat Net Opérationnel ci-contre (pas additionné une 2e fois) — détail par société dans le tableau Cash Disponible plus bas.</p>
+        <p className="text-[10px] text-neutral-600 px-6 pb-4 -mt-2">Résultats hors apports de capital, transferts internes et dividendes entre sociétés (comptés une seule fois). Trésorerie = argent disponible, ce n'est pas un résultat. Détail par année dans « Bilan annuel ».</p>
         {globalEvolutionPoints.length > 0 && (
           <div className="px-6 pb-6">
-            <p className="text-[11px] text-neutral-500 mb-3">Évolution cumulée (gains Capital Risque réalisés + résultat net opérationnel), mois par mois</p>
+            <p className="text-[11px] text-neutral-500 mb-3">Évolution cumulée du résultat du groupe (hors mouvements de capital), mois par mois</p>
             <EvolutionChart points={globalEvolutionPoints} formatValue={(v) => `${(v / 1000).toFixed(1)}k`} />
             <p className="text-[10px] text-neutral-600 mt-2">Le gain latent du FCP (relevé manuel, voir sa page dédiée) n'est pas dans cette courbe - un seul relevé ne fait pas d'historique.</p>
           </div>
@@ -3019,7 +3034,8 @@ function MainLayout() {
     { id: 'transactions', label: 'Transactions', Icon: Icons.Receipt },
     { id: 'budgets', label: 'Budgets', Icon: Icons.PiggyBank },
     { id: 'objectives', label: 'Objectifs', Icon: Icons.Target },
-    { id: 'portfolio_global', label: 'Portefeuille Global', Icon: Icons.PieChart }
+    { id: 'portfolio_global', label: 'Portefeuille Global', Icon: Icons.PieChart },
+    { id: 'bilan_annuel', label: 'Bilan annuel', Icon: Icons.Calendar }
   ];
 
   // Réinitialiser le mois lors du changement d'entreprise. Abayili
@@ -3150,6 +3166,7 @@ function MainLayout() {
           {activeView === 'budgets' && <BudgetsPage company={company} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} />}
           {activeView === 'objectives' && <ObjectivesPage company={company} />}
           {activeView === 'portfolio_global' && <PortfolioGlobalPage />}
+          {activeView === 'bilan_annuel' && <BilanAnnuelPage companies={COMPANIES} />}
         </main>
       </div>
     </div>
