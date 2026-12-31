@@ -19,6 +19,9 @@
 //                       charge of the payer (a distribution); eliminated in the group;
 //   - dividende_recu    "Dividendes reçus": income of Abayili Investissement on its own,
 //                       eliminated in the group (the payer's profit is already counted);
+//   - prelevement       "Prélèvements personnels": money paid to the owner for his own
+//                       living costs (food, care...). Recorded as "Donations" until 2026; it
+//                       leaves the group like a withdrawal, it is not a charge;
 //   - report            "Report à nouveau": cash carried from a year kept outside the app,
 //                       part of the opening position, not of the year's result.
 //
@@ -33,6 +36,7 @@ export const RESERVES_CATEGORY = 'Charges Financières RESERVES';
 export const DIVIDEND_PAID_CATEGORY = 'Dividendes versés';
 export const DIVIDEND_RECEIVED_CATEGORY = 'Dividendes reçus';
 export const CARRIED_FORWARD_CATEGORY = 'Report à nouveau';
+export const PERSONAL_DRAWING_CATEGORY = 'Prélèvements personnels';
 
 export function classify(tx, entity) {
   const isPlacement = (entity.liquidity || 'cash') === 'placé';
@@ -44,6 +48,7 @@ export function classify(tx, entity) {
   }
   if (tx.category === CAPITAL_CATEGORY) return 'retrait_capital';
   if (tx.category === DIVIDEND_PAID_CATEGORY) return 'dividende_verse';
+  if (tx.category === PERSONAL_DRAWING_CATEGORY) return 'prelevement';
   if (tx.category === GROUP_TRANSFER_CATEGORY) return 'envoi_groupe';
   if (tx.category === RESERVES_CATEGORY) return isPlacement ? 'achat_actif' : 'retrait_reserves';
   return 'charge';
@@ -95,7 +100,7 @@ export function entityYear(entity, txs, valuations, year) {
   const counted = txs.filter(isCounted);
   const inYear = counted.filter(tx => tx.date.slice(0, 4) === String(year));
   const sums = { produit: 0, charge: 0, apport: 0, retrait_capital: 0, envoi_groupe: 0, retrait_reserves: 0,
-    achat_actif: 0, dividende_verse: 0, dividende_recu: 0, report: 0 };
+    achat_actif: 0, dividende_verse: 0, dividende_recu: 0, report: 0, prelevement: 0 };
   const byCategory = {};
   for (const tx of inYear) {
     const kind = classify(tx, entity);
@@ -107,7 +112,7 @@ export function entityYear(entity, txs, valuations, year) {
   }
   const valeurDebut = valueAt(entity, counted, valuations, yearEnd(year - 1));
   const valeurFin = valueAt(entity, counted, valuations, yearEnd(year));
-  const retraits = sums.retrait_capital + sums.envoi_groupe + sums.retrait_reserves + sums.dividende_verse;
+  const retraits = sums.retrait_capital + sums.envoi_groupe + sums.retrait_reserves + sums.dividende_verse + sums.prelevement;
   const produits = sums.produit + sums.dividende_recu;
   const resultatComptable = produits - sums.charge;
   // With valuations, the result is what the value did beyond the capital moved in or out:
@@ -123,6 +128,7 @@ export function entityYear(entity, txs, valuations, year) {
     apports: sums.apport, retraitsCapital: sums.retrait_capital, envoisGroupe: sums.envoi_groupe,
     retraitsReserves: sums.retrait_reserves, achatsActifs: sums.achat_actif,
     dividendesVerses: sums.dividende_verse, dividendesRecus: sums.dividende_recu, report: sums.report,
+    prelevements: sums.prelevement,
     valeurDebut, valeurFin,
     tresorerieFin: (entity.liquidity || 'cash') === 'cash' ? valeurFin : 0,
     placeFin: (entity.liquidity || 'cash') === 'placé' ? valeurFin : 0,
@@ -135,7 +141,7 @@ export function entityYear(entity, txs, valuations, year) {
 }
 
 const SUMMED = ['produits', 'charges', 'resultat', 'apports', 'retraitsCapital', 'envoisGroupe',
-  'retraitsReserves', 'achatsActifs', 'dividendesVerses', 'dividendesRecus', 'report',
+  'retraitsReserves', 'achatsActifs', 'dividendesVerses', 'dividendesRecus', 'report', 'prelevements',
   'valeurDebut', 'valeurFin', 'tresorerieFin', 'placeFin', 'transactions', 'pending'];
 
 // Sum of rows, each weighted by its ownership share (counts are not weighted).
@@ -173,7 +179,7 @@ export function groupYear(companies, data, year) {
   // Capital moved between group entities cancels out when both sides are recorded. What is
   // left is capital that came in from outside (the owner, a partner) or went out of the
   // group (the owner's reserves): it must equal value change minus result.
-  groupe.capitalNetExterne = groupe.apports + groupe.report - groupe.retraitsCapital - groupe.envoisGroupe - groupe.retraitsReserves - groupe.dividendesVerses;
+  groupe.capitalNetExterne = groupe.apports + groupe.report - groupe.retraitsCapital - groupe.envoisGroupe - groupe.retraitsReserves - groupe.dividendesVerses - groupe.prelevements;
   const ecart = groupe.valeurFin - groupe.valeurDebut - groupe.resultat - groupe.capitalNetExterne;
   return { year, societes, groupe, dividendesInternes, controle: { ecart } };
 }
@@ -277,7 +283,9 @@ export function interpret(current, previous, { today } = {}) {
   out.push({
     tone: 'neutral',
     text: `Le patrimoine a varié de ${signed(variation)} sur l'année : ${signed(g.resultat)} de résultat et ${signed(capitalNet)} de mouvements de capital`
-      + (g.retraitsReserves > 0 ? `, dont ${fcfa(g.retraitsReserves)} sortis vers tes réserves personnelles.` : '.'),
+      + (g.retraitsReserves || g.prelevements
+        ? `, dont ${[g.prelevements ? `${fcfa(g.prelevements)} de prélèvements pour toi` : '', g.retraitsReserves ? `${fcfa(g.retraitsReserves)} mis dans tes réserves` : ''].filter(Boolean).join(' et ')}.`
+        : '.'),
   });
 
   const placement = current.societes.flatMap(r => r.departements.length ? r.departements : []).filter(d => d.liquidity === 'placé');

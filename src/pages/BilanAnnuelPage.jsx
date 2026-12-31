@@ -9,7 +9,7 @@ const signed = (v) => `${v >= 0 ? '+' : '−'}${Math.round(Math.abs(v)).toLocale
 const tint = (v) => (v > 0 ? 'text-emerald-400' : v < 0 ? 'text-red-400' : 'text-neutral-400');
 const TONE_DOT = { positive: 'bg-emerald-400', negative: 'bg-red-400', warning: 'bg-amber-400', neutral: 'bg-neutral-500' };
 const todayIso = () => new Date().toISOString().slice(0, 10);
-const capitalOf = (r) => r.report + r.apports - r.retraitsCapital - r.envoisGroupe - r.retraitsReserves - r.dividendesVerses;
+const capitalOf = (r) => r.report + r.apports - r.retraitsCapital - r.envoisGroupe - r.retraitsReserves - r.dividendesVerses - r.prelevements;
 
 function Row({ r, indent = false, strong = false }) {
   return (
@@ -38,6 +38,7 @@ function CompanyDetail({ r }) {
     ['Apports de capital reçus', r.apports],
     ['Capital rendu ou transféré', -r.retraitsCapital],
     ['Envois aux sociétés du groupe', -r.envoisGroupe],
+    ['Prélèvements personnels', -r.prelevements],
     ['Retraits vers tes réserves', -r.retraitsReserves],
     ['Dividendes versés', -r.dividendesVerses],
   ].filter(([, v]) => v);
@@ -184,7 +185,7 @@ export default function BilanAnnuelPage({ companies }) {
       </div>
 
       <p className="text-[11px] text-neutral-600 leading-relaxed">
-        Règles de calcul : les apports de capital, les envois d'Abayili Investissement à ses départements et sociétés, les retraits vers tes réserves et les achats d'actifs ne sont ni des produits ni des charges.
+        Règles de calcul : les apports de capital, les envois d'Abayili Investissement à ses départements et sociétés, tes prélèvements personnels, les retraits vers tes réserves et les achats d'actifs ne sont ni des produits ni des charges.
         Les dividendes versés à Abayili Investissement sont un produit pour elle, mais ne comptent pas deux fois dans le groupe. ForgeSafe compte pour 50 %.
         Le FCP est valorisé au dernier relevé de chaque fonds avant le 31/12. Seules les transactions validées sont comptées.
         {Math.abs(bilan.controle.ecart) > 1 && ` Contrôle d'équilibre : écart de ${fmt(bilan.controle.ecart)}.`}

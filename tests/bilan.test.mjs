@@ -28,6 +28,7 @@ function ledger() {
     tx('filiale', 'expense', 'Dividendes versés', 25000, '2026-06-01'),
     tx('inv', 'revenue', 'Dividendes reçus', 25000, '2026-06-01'),
     tx('inv', 'expense', 'Charges Financières RESERVES', 15000, '2026-07-01'), // to the owner's reserves
+    tx('inv', 'expense', 'Prélèvements personnels', 7000, '2026-07-02'),     // the owner's food, care
     tx('inv', 'expense', 'Apport Capital', 12000, '2026-08-01'),              // to the department
     tx('dep', 'revenue', 'Apport Capital', 12000, '2026-08-01'),
     tx('dep', 'expense', 'Charges Financières RESERVES', 11000, '2026-08-02'), // buys crypto
@@ -48,13 +49,15 @@ test('classification of the categories', () => {
   assert.equal(classify({ type: 'expense', category: 'Dividendes versés' }, C.filiale), 'dividende_verse');
   assert.equal(classify({ type: 'revenue', category: 'Dividendes reçus' }, C.inv), 'dividende_recu');
   assert.equal(classify({ type: 'revenue', category: 'Report à nouveau' }, C.inv), 'report');
+  assert.equal(classify({ type: 'expense', category: 'Prélèvements personnels' }, C.inv), 'prelevement');
   assert.equal(classify({ type: 'expense', category: 'Charges Fixes' }, C.inv), 'charge');
 });
 
 test('capital movements never enter the result of an entity', () => {
   const inv = entityYear(C.inv, ledger().filter(t => t.companyId === 'inv'), [], 2026);
   assert.equal(inv.produits, 30000 + 25000);
-  assert.equal(inv.charges, 20000);
+  assert.equal(inv.charges, 20000, 'personal drawings are not a charge');
+  assert.equal(inv.prelevements, 7000);
   assert.equal(inv.resultat, 35000);
   assert.equal(inv.report, 100000);
   assert.equal(inv.pending, 1);
@@ -70,7 +73,7 @@ test('capital movements never enter the result of an entity', () => {
 test('value change = result + capital moved, for every entity', () => {
   for (const c of Object.values(C)) {
     const r = entityYear(c, ledger().filter(t => t.companyId === c.id), [], 2026);
-    const capital = r.report + r.apports - r.retraitsCapital - r.envoisGroupe - r.retraitsReserves - r.dividendesVerses;
+    const capital = r.report + r.apports - r.retraitsCapital - r.envoisGroupe - r.retraitsReserves - r.dividendesVerses - r.prelevements;
     assert.equal(r.valeurFin - r.valeurDebut, r.resultat + capital, c.id);
   }
 });
@@ -90,7 +93,7 @@ test('the group sums the companies, removes internal dividends and balances', ()
   // External capital: report 100 000 + the owner's 50 000 + the FCP's 8 000 (no internal
   // counterpart) - 15 000 to the reserves. Internal pairs cancel: 40 000 to the filiale,
   // 12 000 to the department, and 10 000 for the JV against 50% of its 20 000.
-  assert.equal(g.groupe.capitalNetExterne, 100000 + 50000 + 8000 - 15000);
+  assert.equal(g.groupe.capitalNetExterne, 100000 + 50000 + 8000 - 15000 - 7000);
 });
 
 test('an FCP is valued from the latest valuation of each fund', () => {
@@ -115,6 +118,7 @@ test('years and plain-language reading', () => {
   assert.match(text, /en cours/);
   assert.match(text, /résultat de \+69\s000 FCFA/);
   assert.match(text, /Pas de comparaison avec 2025/);
+  assert.match(text, /prélèvements pour toi/);
   assert.match(text, /En perte sur l'année : Coentreprise/);
   assert.match(text, /dividendes à Abayili Investissement/);
   assert.match(text, /1 transaction\(s\) de 2026 ne sont pas encore validées/);
